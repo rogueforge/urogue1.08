@@ -27,6 +27,8 @@
 #define NUMSUMMON   48  /* number of creatures that can summon hero */
 #define NLEVMONS    8   /* number of new monsters per level */
 #define LINELEN     512 /* characters in a buffer */
+#define NUMLINES    25  /* the most of a screen the game */
+#define NUMCOLS     80  /* plays on */
 
 /* The character types */
 #define C_FIGHTER    0
