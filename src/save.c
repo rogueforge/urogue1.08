@@ -18,13 +18,27 @@
 #include <sys/stat.h>
 #include "rogue.h"
 
-static int  encwrite(char *start, long size, int outfd);
-static int  encread(char *start, long size, int infd);
+int  encwrite(char *start, long size, int outfd);
+int  encread(char *start, long size, int infd);
 static int  putword(long word, int file);
 static long getword(int fd);
 
+/* a word, as putword() writes it */
+
+struct wb
+{
+    int w1, w2, w3, w4;
+};
+
+/*
+    save_it()
+        Ask where to save the game, and write it there.  save_game() in
+        rg.c is the save command, and calls this.  Return TRUE if the
+        game was saved.
+*/
+
 int
-save_game(void)
+save_it(void)
 {
     FILE *savefd;
     char    buf[2 * LINELEN];
@@ -73,99 +87,132 @@ save_game(void)
 
     /* write out [compressed?] file */
 
-    save_file(savefd);
+    if (!save_file(savefd))
+    {
+        unlink(file_name);
+        msg("Could not save the game.");
+        return(FALSE);
+    }
+
     return(TRUE);
 }
 
 /*
     save_file()
-        Write out the game: everything from version[] up to the break,
-        encrypted
+        Write out the game, encrypted: how it started and the keys it
+        was played with, which rg_save() puts together.  Return TRUE
+        if all of it was written.
 */
 
-void
+int
 save_file(FILE *savefd)
 {
-    int fd = fileno(savefd);
+    int ok;
 
     wmove(cw, LINES - 1, 0);
     wrefresh(cw);
     fflush(savefd);
-    encwrite(version, (char *) sbrk(0) - version, fd);
-    fclose(savefd);
+    ok = rg_save(fileno(savefd));
+
+    return(fclose(savefd) == 0 && ok);
 }
+
+/*
+    auto_save()
+        Input has ended: leave the game.  Only S saves a game, so
+        nothing is written.  A file being played back is given up.
+*/
+
+void
+auto_save(void)
+{
+    if (rg_playing())
+        rg_refuse("Sorry, saved game was not played back.");
+
+    endwin();
+    exit(1);
+}
+
+/*
+    restore()
+        Read a saved game, or a record of one that ended, from file
+        and set it going: rg_load() reads and checks it, and
+        rg_play() sets the dungeon number, the options and the names
+        as they were.  Return TRUE for main() to go on and make the
+        same dungeon, in which readcharw() plays the keys back, or
+        FALSE, having said why, if the file cannot be used.
+*/
 
 int
 restore(char *file)
 {
-    int     infd;
-    char    *sp;
+    int     infd, n;
+    long    size;
     char    buf[2 * LINELEN];
+    char    name[2 * LINELEN];
     struct stat sbuf;
 
     if (strcmp(file, "-r") == 0)
-        file = file_name;
+        file = strcpy(name, file_name);
 
-    if ((infd = open(file, O_RDONLY)) < 0)
+    if ((infd = open(file, O_RDONLY | O_NONBLOCK)) < 0 ||
+        fstat(infd, &sbuf) < 0)
     {
         perror(file);
         return(FALSE);
     }
 
     fflush(stdout);
-    encread(buf, (long) strlen(version) + 1, infd);
 
-    if (strcmp(buf, version) != 0)
+    if (encread(buf, (long) strlen(version) + 1, infd) !=
+        (int) strlen(version) + 1 || strcmp(buf, version) != 0)
     {
-        printf("Save Game Version: %s\nReal Game Version: %s\n", buf, version);
         printf("Sorry, saved game is out of date.\n");
         return(FALSE);
     }
 
-    fstat(infd, &sbuf);
-    fflush(stdout);
-    brk(version + sbuf.st_size);
-    lseek(infd, 0L, SEEK_SET);
-    encread(version, (long) sbuf.st_size, infd);
-
     /*
-     * we do not close the file so that we will have a hold of the inode
-     * for as long as possible
+     * encwrite() puts two words before what it is given and one after.
+     * The second is how long it is, which has to be what the file
+     * holds: encread() looks at the checksum only when it is.
      */
 
-    mpos = 0;
-    mvwprintw(cw, 0, 0, "%s: %s", file, ctime(&sbuf.st_mtime));
+    size = (long) sbuf.st_size - 3 * (long) sizeof(struct wb);
+    lseek(infd, (long) sizeof(struct wb), SEEK_SET);
 
-    if (remove(file) < 0)
+    if (getword(infd) != size)
     {
-        printf("Cannot unlink file\n");
+        printf("Sorry, saved game is damaged.\n");
         return(FALSE);
     }
 
-    if ((sp = getenv("OPTIONS")) != NULL)
-        parse_opts(sp);
+    lseek(infd, 0L, SEEK_SET);
 
-    strcpy(file_name, file);
+    if (!rg_load(infd, size))
+        return(FALSE);
 
-    clearok(cw, TRUE);
-    touchwin(cw);
-    noecho();
-    nonl();
+    if (strlen(file) < 2 * LINELEN)
+        strcpy(file_name, file);
 
-    while(playing)
+    if (!rg_play(file, infd, sbuf.st_mtime))
+        return(FALSE);
+
+    /*
+     * The style of the inventory is kept as a name, and the class may
+     * not be that of a monster
+     */
+
+    n = -1;
+
+    if (sscanf(inv_text, "%1d%n", &inv_type, &n) != 1 ||
+        inv_text[n] != '\0' || inv_type < INV_SLOW || inv_type > INV_CLEAR ||
+        char_type == C_MONSTER)
     {
-        do_daemons(BEFORE);
-        do_fuses(BEFORE);
-
-        command();  /* Command execution */
-
-        if (after)
-            do_after_effects();
+        printf("Sorry, saved game is damaged.\n");
+        return(FALSE);
     }
 
-    fatal("");
-
-    return(FALSE);
+    return(TRUE);
 }
 
 /*****************************************************************
@@ -213,16 +260,11 @@ restore(char *file)
 #define INITCK      1232531L
 #define CKMOD       6506347L
 
-struct wb
-{
-    int w1, w2, w3, w4;
-};
-
 /*****************************************************************
  * Encwrite: write a buffer to a file using data encryption
  *****************************************************************/
 
-static int
+int
 encwrite(char *start, long size, int outfd)
 {
     unsigned char *buf_p, *end_p;
@@ -265,7 +307,7 @@ encwrite(char *start, long size, int outfd)
  * Encread: read a block of encrypted text from a file descriptor
  *****************************************************************/
 
-static int
+int
 encread(char *start, long size, int infd)
 {
     int length, ch;

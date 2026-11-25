@@ -9,6 +9,8 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdarg.h>
+#include <errno.h>
+#include <fcntl.h>
 #include "rogue.h"
 
 char prbuf[2 * LINELEN];    /* Buffer for sprintfs                      */
@@ -196,8 +198,21 @@ char
 readcharw(WINDOW *win)
 {
     char ch;
+    int c, cnt = 0;
 
-    ch = (char) wgetch(win);
+    if (!rg_replay(&ch))
+    {
+        for (errno = 0; (c = wgetch(win)) == ERR; errno = 0)
+            if (cnt++ > 100)    /* input has ended */
+                auto_save();
+#ifdef O_NONBLOCK
+            else if (errno == EAGAIN)   /* a terminal left not to wait */
+                fcntl(0, F_SETFL, fcntl(0, F_GETFL, 0) & ~O_NONBLOCK);
+#endif
+
+        ch = (char) c;
+        rg_key(ch);
+    }
 
     if ((ch == 3) || (ch == 0))
     {

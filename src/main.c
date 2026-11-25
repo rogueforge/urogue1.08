@@ -91,19 +91,35 @@ main(int argc, char *argv[])
         strcpy(whoami,nm);
     else
         strcpy(whoami,"anonymous");
-		
+
+    /*
+     * A saved game is restored here, before anything is rolled: it is
+     * started again with the dungeon number, the options and the names
+     * it had, and its keys are played back to it.  restore() returns
+     * to go on with it.
+     */
+
+    if (argc == 2 && argv[1][0] != '\0' && !restore(argv[1]))
+        exit(1);
+
 	lowtime = time(&now);
 	
 	seed = getenv("SEED");
 
-	if (seed != NULL && atoi(seed) > 0)
+	if (rg_playing())   /* the dungeon number is the saved game's */
+	    seed = NULL;
+	else if (seed != NULL && atoi(seed) > 0)
 	    dnum = atoi(seed);
 	else
 	    dnum = (int)lowtime;
 	
 	ur_srandom(dnum);
 
-    if (env == NULL || fruit[0] == '\0')
+    /*
+     * The fruit is drawn in every game, so that a game played back,
+     * which has its fruit already, takes the same chances
+     */
+
     {
         static const char *funfruit[] =
         {
@@ -113,9 +129,15 @@ main(int argc, char *argv[])
             "prickly pear", "rambutan", "sapodilla", "soursop",
             "sweetsop", "whortleberry"
         };
+        int f = rnd(sizeof(funfruit) / sizeof(funfruit[0]));
 
-        strcpy(fruit, funfruit[rnd(sizeof(funfruit) / sizeof(funfruit[0]))]);
+        if (!rg_playing() && (env == NULL || fruit[0] == '\0'))
+            strcpy(fruit, funfruit[f]);
     }
+
+    /* The style of the inventory goes in a saved game as a name */
+
+    sprintf(inv_text, "%d", inv_type);
 
     /* put a copy of fruit in the right place */
 
@@ -199,10 +221,6 @@ main(int argc, char *argv[])
     mw = newwin(LINES, COLS, 0, 0);
     hw = newwin(LINES, COLS, 0, 0);
 
-    if (argc == 2 && argv[1][0] != '\0' && !restore(argv[1]))
-        /* Note: restore returns on error only */
-        exit(1);
-
     waswizard = wizard; /* set wizard flags */
 
     init_player();      /* look up things and outfit pack */
@@ -254,6 +272,9 @@ main(int argc, char *argv[])
 void
 fatal(char *s)
 {
+    if (rg_playing())   /* a file being played back is cut short */
+        rg_refuse("Sorry, saved game was not played back.");
+
     clear();
     move(LINES - 2, 0);
     printw("%s", s);

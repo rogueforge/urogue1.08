@@ -72,6 +72,7 @@ char fruit[2*LINELEN];			/* Favorite fruit */
 char msgbuf[10][2*LINELEN];		/* message buffer */
 char file_name[2*LINELEN];		/* Save file name */
 char score_file[2*LINELEN];		/* Score file name */
+char inv_text[8];			/* inv_type, as a saved game holds it */
 char home[2*LINELEN];			/* User's home directory */
 WINDOW *cw;				/* Window that the player sees */
 WINDOW *hw;				/* Used for the help command */
@@ -89,10 +90,10 @@ int wiz_verbose = TRUE;
 
 int terse = FALSE; 
 int door_stop = FALSE;
-int jump = TRUE; 
-int doorstop = TRUE;
+bool jump = TRUE; 
+bool doorstop = TRUE;
 int firstmove = FALSE; 
-int askme = FALSE;
+bool askme = FALSE;
 int moving = FALSE;
 int in_shell = FALSE; 
 coord delta;				/* Change indicated to get_dir() */

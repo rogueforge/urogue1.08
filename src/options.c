@@ -96,7 +96,7 @@ option(void)
 void
 put_bool(opt_arg *opt, WINDOW *win)
 {
-    waddstr(win, *opt->iarg ? "True" : "False");
+    waddstr(win, *opt->barg ? "True" : "False");
 }
 
 /*
@@ -172,7 +172,7 @@ get_bool(opt_arg *opt, WINDOW *win)
 
     op_bad = TRUE;
     getyx(win, oy, ox);
-    waddstr(win, *opt->iarg ? "True" : "False");
+    waddstr(win, *opt->barg ? "True" : "False");
 
     while(op_bad)
     {
@@ -183,13 +183,13 @@ get_bool(opt_arg *opt, WINDOW *win)
         {
             case 't':
             case 'T':
-                *opt->iarg = TRUE;
+                *opt->barg = TRUE;
                 op_bad = FALSE;
                 break;
 
             case 'f':
             case 'F':
-                *opt->iarg = FALSE;
+                *opt->barg = FALSE;
                 op_bad = FALSE;
                 break;
 
@@ -212,7 +212,7 @@ get_bool(opt_arg *opt, WINDOW *win)
 
     wmove(win, oy, ox);
     wclrtoeol(win);
-    waddstr(win, *opt->iarg ? "True" : "False");
+    waddstr(win, *opt->barg ? "True" : "False");
     waddch(win, '\n');
 
     return(NORM);
@@ -307,7 +307,7 @@ parse_opts(char *str)
             if (EQSTR(str, op->o_name, len))
             {
                 if (op->o_putfunc == put_bool)
-                    *op->o_opt.iarg = TRUE;
+                    *op->o_opt.barg = TRUE;
                 else    /* string option */
                 {
                     char    *start;
@@ -384,7 +384,7 @@ parse_opts(char *str)
                  && EQSTR(str, "no", 2) &&
                 EQSTR(str + 2, op->o_name, len - 2))
             {
-                *op->o_opt.iarg = FALSE;
+                *op->o_opt.barg = FALSE;
                 break;
             }
 

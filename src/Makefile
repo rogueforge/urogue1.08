@@ -49,7 +49,8 @@ OBJS		  = armor.o \
 		verify.o \
 		vers.o \
 		weapons.o \
-		wizard.o
+		wizard.o \
+		rg.o
 
 PROGRAM 	  = ur
 
@@ -97,7 +98,8 @@ CFILES		  = armor.c \
 		verify.c \
 		vers.c \
 		weapons.c \
-		wizard.c
+		wizard.c \
+		rg.c
 
 MISC=           Makefile README NEW.THINGS TODO
 
