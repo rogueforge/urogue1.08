@@ -22,6 +22,7 @@ int  encwrite(char *start, long size, int outfd);
 int  encread(char *start, long size, int infd);
 static int  putword(long word, int file);
 static long getword(int fd);
+static FILE *save_open(void);
 
 /* a word, as putword() writes it */
 
@@ -80,7 +81,7 @@ save_it(void)
         wmove(hw, LINES - 1, 0);
         wrefresh(hw);
 
-        if ((savefd = fopen(file_name, "w")) == NULL)
+        if ((savefd = save_open()) == NULL)
             msg(strerror(errno));    /* fake perror() */
     }
     while (savefd == NULL);
@@ -95,6 +96,34 @@ save_it(void)
     }
 
     return(TRUE);
+}
+
+/*
+    save_open()
+        Make the file the game is saved in, new and closed to everyone
+        else.  A regular file in the way is removed first; anything else
+        under that name, a link that could not be removed or something
+        that is not a regular file, is neither written to nor written
+        through.
+*/
+
+static FILE *
+save_open(void)
+{
+    struct stat sb;
+    int fd;
+    FILE *fp;
+
+    if (stat(file_name, &sb) >= 0 && S_ISREG(sb.st_mode))
+        unlink(file_name);
+
+    if ((fd = open(file_name, O_WRONLY | O_CREAT | O_EXCL, 0400)) < 0)
+        return(NULL);
+
+    if ((fp = fdopen(fd, "w")) == NULL)
+        close(fd);
+
+    return(fp);
 }
 
 /*
