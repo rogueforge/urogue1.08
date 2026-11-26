@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <time.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "rogue.h"
 
 static struct sc_ent
@@ -25,6 +27,7 @@ static struct sc_ent
     int   sc_artifacts;
     int   sc_monster;
 } top_ten[10];
+static void hold_sc(int fd);
 
 
 static const char *rip[] =
@@ -176,6 +179,34 @@ death(int monst)
 }
 
 /*
+    hold_sc()
+        Lock the score file while the table is read and written back.
+        The lock goes when the file is closed.  Anyone who can read the
+        file can hold a lock on it too, so try for a few seconds and
+        then go on without one.
+*/
+
+static void
+hold_sc(int fd)
+{
+    struct flock fl;
+    int tries;
+
+    fl.l_type = F_WRLCK;
+    fl.l_whence = SEEK_SET;
+    fl.l_start = 0;
+    fl.l_len = 0;
+
+    for (tries = 0; tries < 6; tries++)
+    {
+        if (fcntl(fd, F_SETLK, &fl) == 0)
+            return;
+
+        sleep(1);
+    }
+}
+
+/*
     score()
         figure score and post it.
 */
@@ -246,6 +277,8 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
         fflush(stdout);
         rg_return();
     }
+    if (!waswizard && flags != SCOREIT)
+        hold_sc(fileno(fd_score));
 
     fseek(fd_score, 0L, SEEK_SET);
     fread(top_ten, sizeof(top_ten), 1, fd_score);
