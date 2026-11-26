@@ -145,6 +145,8 @@ death(int monst)
             return;
     }
 
+    signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
+
     time(&date);
     lt = localtime(&date);
     clear();
@@ -195,6 +197,8 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
     };
 
     char    *packend;
+
+    signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
 
     if (!rg_result(amount, flags, monst))
         mvaddstr(LINES - 2, 0, "Sorry, no record of this game could be written.");
