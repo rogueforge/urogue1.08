@@ -384,7 +384,7 @@
 
 /* on - check if a monster flag is on */
 #define on(th, flag) \
-        ((th).t_flags[(flag >> FLAGSHIFT) & FLAGINDEX] & (flag & FLAGMASK))
+        (((th).t_flags[(flag >> FLAGSHIFT) & FLAGINDEX] & (flag & FLAGMASK)) != 0)
 
 /* off - check if a monster flag is off */
 #define off(th, flag) \
