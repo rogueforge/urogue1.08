@@ -65,13 +65,14 @@
 #define GMAXNAME	79		/* the longest a name can be */
 
 /*
- * The wizard.  passwd() takes any password that is not empty, and ^W
- * asks for one only when canwizard is set.
+ * The wizard.  passwd() takes the password that crypt() makes PASSWD
+ * of, and ^W asks for it only when canwizard is set.
  */
 #define GMASTER
 #define GWIZARD		wizard
 #define GSETWIZARD(w)	(wizard = (w))
-#define GPASSOK(pw)	(canwizard && *(pw) != '\0')
+#define GPASSOK(pw)	(canwizard && ((pw) = crypt(pw, PASSWD)) != NULL \
+			    && strcmp(PASSWD, pw) == 0)
 
 /* How it ends */
 #define GLEVEL		level

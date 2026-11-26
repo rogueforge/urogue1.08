@@ -40,6 +40,8 @@
 # checker, which fences every block and stops the game when a fence is
 # overwritten.
 #
+# crypt(), which checks the wizard's password, is in libcrypt.
+#
 CC=	gcc
 CFLAGS=	-O2 -g
 SCOREFILE= $(HOME)/.local/urogue1.08/scorefile
@@ -48,6 +50,7 @@ MC=	$(if $(MEMCHECK),-DMEMCHECK)
 REQUIRED= -std=gnu89 -fsigned-char -fwrapv \
 	-fno-strict-aliasing $(MC) $(DEFS)
 CRLIB=	-lcurses
+CRYPTLIB= -lcrypt
 OBJS=	memory.o dict.o dictutil.o \
 	vers.o armor.o artifact.o bag.o chase.o command.o daemon.o \
 	daemons.o encumb.o fight.o getplay.o ident.o init.o io.o list.o \
@@ -57,7 +60,7 @@ OBJS=	memory.o dict.o dictutil.o \
 	things.o trader.o verify.o weapons.o wizard.o rg.o
 
 urogue: $(OBJS)
-	$(CC) $(CFLAGS) $(REQUIRED) $(LDFLAGS) -o urogue $(OBJS) $(CRLIB)
+	$(CC) $(CFLAGS) $(REQUIRED) $(LDFLAGS) -o urogue $(OBJS) $(CRLIB) $(CRYPTLIB)
 
 .c.o:
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(REQUIRED) -c $<
