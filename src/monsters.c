@@ -115,7 +115,9 @@ summon_monster(int type, int familiar, int print_message)
             }
 
             fpack = NULL;
-            killed(NULL, fam_ptr, NOMESSAGE, NOPOINTS);
+            item = fam_ptr;     /* not a death: the new one takes its place */
+            fam_ptr = NULL;
+            killed(NULL, item, NOMESSAGE, NOPOINTS);
         }
 
         fam_ptr = mp;
