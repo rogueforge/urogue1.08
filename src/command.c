@@ -1254,9 +1254,11 @@ d_level(void)
 void
 u_level(void)
 {
-    char ch = 0;
+    char ch;
 
-    if (has_artifact && ((ch = CCHAR(mvinch(hero.y, hero.x))) == STAIRS ||
+    ch = CCHAR(mvinch(hero.y, hero.x));
+
+    if (has_artifact && (ch == STAIRS ||
                  (on(player, CANINWALL)
             && (is_wearing(R_LEVITATION) || on(player, CANFLY)))))
     {
