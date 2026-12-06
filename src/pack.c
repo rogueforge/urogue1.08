@@ -523,6 +523,9 @@ get_object(struct linked_list *container, char *purpose, int type, int (*bff_p)(
             sel_id = response;
 
             obj_p = scan_bag(container, sel_type,unprint_id(&sel_id));
+
+            if (obj_p == NULL)
+                msg("Couldn't find %c%c", sel_type, sel_id);
         }
     }
 
