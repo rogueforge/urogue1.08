@@ -396,6 +396,19 @@ keep_score(long amount, int lvl, int flags, int monst)
         scp->sc_artifacts = 0;
     }
 
+    /*
+     * Hold back the signals that would end the game, or cut short the
+     * wait for the lock, until the table is written and the score file
+     * let go of: a SIGTERM held back still ends the waits that follow
+     */
+
+    sigemptyset(&set);
+    sigaddset(&set, SIGINT);
+    sigaddset(&set, SIGHUP);
+    sigaddset(&set, SIGTERM);
+    sigaddset(&set, SIGQUIT);
+    sigprocmask(SIG_BLOCK, &set, &oset);
+
     if (!waswizard && flags != SCOREIT)
         locked = hold_sc(fileno(fd_score));
 
@@ -477,18 +490,7 @@ keep_score(long amount, int lvl, int flags, int monst)
     }
     /* Leave the table alone if a limit on the size of a file cuts it short */
 
-    /*
-     * Leave the table alone if a limit on the size of a file cuts it
-     * short, and hold back the signals that would end the game while
-     * it is written
-     */
-
-    sigemptyset(&set);
-    sigaddset(&set, SIGINT);
-    sigaddset(&set, SIGHUP);
-    sigaddset(&set, SIGTERM);
-    sigaddset(&set, SIGQUIT);
-    sigprocmask(SIG_BLOCK, &set, &oset);if (sc2 != NULL &&
+    if (sc2 != NULL &&
         !(getrlimit(RLIMIT_FSIZE, &lim) == 0 && lim.rlim_cur < sizeof(top_ten)))
         {
         fseek(fd_score, 0L, SEEK_SET);
