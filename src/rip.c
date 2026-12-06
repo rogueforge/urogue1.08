@@ -540,10 +540,7 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
     }
 
     if (sc_nofile)
-    {
-        printf("No score file opened\n");
         return;
-    }
 
     if (flags != SCOREIT)
     {
