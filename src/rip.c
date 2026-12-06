@@ -29,6 +29,7 @@ static struct sc_ent
     int   sc_monster;
 } top_ten[10];
 static int hold_sc(int fd);
+static void keep_score(long amount, int lvl, int flags, int monst);
 
 
 static const char *rip[] =
@@ -102,16 +103,16 @@ end_on_term(void)
 
 /*
     end_msg()
-        Put up a message that says the game is over. A message already
-        on the top line waits at --More-- in rg_space(), which a
-        SIGTERM or a terminal that is gone ends, and not in readchar(),
-        where they would end the game unscored.
+        Keep the score, and put up a message that says the game is
+        over. A message already on the top line waits at --More-- in
+        rg_space(), which a SIGTERM or a terminal that is gone ends,
+        and not in readchar(), where they would end the game unscored.
 */
 
 static void
-end_msg(const char *s)
+end_msg(const char *s, int monst)
 {
-    end_on_term();
+    keep_score(pstats.s_exp, pstats.s_lvl, KILLED, monst);
 
     if (mpos)
     {
@@ -143,9 +144,9 @@ death(int monst)
         int die = TRUE;
 
         if (resurrect-- == 0)
-            end_msg("You've run out of lives.");
+            end_msg("You've run out of lives.", monst);
         else if (!save_resurrect(ring_value(R_RESURRECT)))
-            end_msg("Your attempt to return from the grave fails.");
+            end_msg("Your attempt to return from the grave fails.", monst);
         else
         {
             struct linked_list  *item;
@@ -224,7 +225,7 @@ death(int monst)
 
         if (die)
         {
-            end_on_term();
+            keep_score(pstats.s_exp, pstats.s_lvl, KILLED, monst);
             wmove(cw, mpos, 0);
             waddstr(cw, morestr);
             touchwin(cw);
@@ -235,8 +236,7 @@ death(int monst)
             return;
     }
 
-    signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
-    end_on_term();              /* the hero is not coming back */
+    keep_score(pstats.s_exp, pstats.s_lvl, KILLED, monst);
 
     time(&date);
     lt = localtime(&date);
@@ -300,57 +300,82 @@ hold_sc(int fd)
 }
 
 /*
-    score()
-        figure score and post it.
+    pack_worth()
+        What showpack() finds the pack, and the Magic Purse in it, to
+        be worth
 */
 
-void
-score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
+static long
+pack_worth(void)
+{
+    struct linked_list  *item, *bag = NULL;
+    struct object   *obj;
+    unsigned int worth;
+    long    total = 0;
+
+    for (item = pack; item != NULL; item = next(item))
+    {
+        obj = OBJPTR(item);
+        worth = get_worth(obj);
+        total += worth;
+
+        if (obj->o_type == ARTIFACT && obj->o_which == TR_PURSE)
+            bag = obj->o_bag;
+    }
+
+    for (item = bag; item != NULL; item = next(item))
+    {
+        worth = get_worth(OBJPTR(item));
+        total += worth;
+    }
+
+    return(total);
+}
+
+/*
+    keep_score()
+        Put the score of a game that is over in the score table, write
+        the table back and let go of the score file before the game
+        waits for the player to go on, so that a game hung up on or
+        terminated in one of those waits has its score kept. death()
+        calls this before its first wait, and score() before any of
+        its own. A hero who died or quit is scored with the gold
+        carried and what the pack is worth, which showpack() adds to
+        the purse only as it shows the pack.
+*/
+
+static int sc_kept = FALSE;     /* keep_score() has been called */
+static int sc_recorded;         /* the record asked for was made */
+static int sc_nofile;           /* there was no score file */
+static int sc_unread;           /* the table was left as it was */
+static char *sc_why;            /* and why */
+
+static void
+keep_score(long amount, int lvl, int flags, int monst)
 {
     struct sc_ent   *scp=NULL, *sc2=NULL;
-    int i, unread, locked = TRUE;
-    char    *why = "could not be read";
-    char    *killer;
+    int i, locked = TRUE;
+    long    gold = purse;
     char buf[1024];
     struct rlimit lim;
     sigset_t set, oset;
 
-    static const char *reason[] =
-    {
-        "killed",
-        "quit",
-        "a winner",
-        "a total winner"
-    };
+    if (sc_kept)
+        return;
 
-    char    *packend;
-
-    signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
-    end_on_term();
-
-    if (!rg_result(amount, flags, monst))
-        mvaddstr(LINES - 2, 0, "Sorry, no record of this game could be written.");
-
-    if (flags != WINNER && flags != TOTAL && flags != SCOREIT)
-    {
-        if (flags == CHICKEN)
-            packend = "when you quit";
-        else
-            packend = "at your untimely demise";
-
-        noecho();
-        nl();
-        refresh();
-        showpack(packend);
-    }
-
-    /* Open file and read list */
+    sc_kept = TRUE;
+    end_on_term();      /* the score is still to be kept */
+    sc_recorded = rg_result(amount, flags, monst);
+    sc_why = "could not be read";
 
     if (fd_score == NULL)
     {
-        printf("No score file opened\n");
+        sc_nofile = TRUE;
         return;
     }
+
+    if (flags != WINNER && flags != TOTAL && flags != SCOREIT)
+        gold += pack_worth();
 
     for (scp = top_ten; scp < &top_ten[10]; scp++)
     {
@@ -367,25 +392,18 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
         scp->sc_artifacts = 0;
     }
 
-    if (flags != SCOREIT)
-    {
-        mvaddstr(LINES - 1, 0, retstr);
-        refresh();
-        fflush(stdout);
-        rg_return();
-    }
     if (!waswizard && flags != SCOREIT)
         locked = hold_sc(fileno(fd_score));
 
     clearerr(fd_score);
     fseek(fd_score, 0L, SEEK_SET);
     i = fread(top_ten, 1, sizeof(top_ten), fd_score);
-    unread = ferror(fd_score);  /* a table not read is not written */
+    sc_unread = ferror(fd_score);   /* a table not read is not written */
 
-    if (!locked && !unread)     /* nor is one another game holds */
+    if (!locked && !sc_unread)  /* nor is one another game holds */
     {
-        unread = TRUE;
-        why = "was kept locked";
+        sc_unread = TRUE;
+        sc_why = "was kept locked";
     }
 
     /*
@@ -412,7 +430,7 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
 
     /* Insert player in list if need be */
 
-    if (!waswizard && !unread)
+    if (!waswizard && !sc_unread)
     {
         for (scp = top_ten; scp < &top_ten[10]; scp++)
         {
@@ -434,7 +452,7 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
             }
             
 			scp->sc_lvl = lvl;
-			scp->sc_gold = purse;
+			scp->sc_gold = gold;
             scp->sc_score = amount;
             sprintf(buf, "%.*s, %s", (int) sizeof(scp->sc_name) - 20, whoami,
                     which_class(player.t_ctype));
@@ -478,8 +496,61 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
     fd_score = NULL;
     sigprocmask(SIG_SETMASK, &oset, NULL);
 
+}
+
+/*
+    score()
+        figure score and post it.
+*/
+
+void
+score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
+{
+    struct sc_ent   *scp;
+    int i;
+    char    *killer;
+    char buf[1024];
+
+    static const char *reason[] =
+    {
+        "killed",
+        "quit",
+        "a winner",
+        "a total winner"
+    };
+
+    char    *packend;
+
+    keep_score(amount, lvl, flags, monst);
+
+    if (!sc_recorded)
+        mvaddstr(LINES - 2, 0, "Sorry, no record of this game could be written.");
+
+    if (flags != WINNER && flags != TOTAL && flags != SCOREIT)
+    {
+        if (flags == CHICKEN)
+            packend = "when you quit";
+        else
+            packend = "at your untimely demise";
+
+        noecho();
+        nl();
+        refresh();
+        showpack(packend);
+    }
+
+    if (sc_nofile)
+    {
+        printf("No score file opened\n");
+        return;
+    }
+
     if (flags != SCOREIT)
     {
+        mvaddstr(LINES - 1, 0, retstr);
+        refresh();
+        fflush(stdout);
+        rg_return();
         clear();
         refresh();
         endwin();
@@ -487,8 +558,8 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
 
     /* Print the list */
 
-    if (unread)
-        printf("\nThe score file %s, and %s.\n", why,
+    if (sc_unread)
+        printf("\nThe score file %s, and %s.\n", sc_why,
             waswizard ? "is left as it is" : "this score is not in it");
 
     printf("\nTop Ten Adventurers:\n%4s %15s %10s %s\n",
