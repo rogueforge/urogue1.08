@@ -79,8 +79,10 @@ end_term(int sig)
     end_on_term()
         From here on, let a SIGTERM end the game's waits instead of the
         game, and ignore SIGHUP: a terminal that is gone ends them as
-        the end of the input does.  Everything that ends a game calls
-        this before its first wait for the player.
+        the end of the input does.  Ignore SIGINT and SIGQUIT too, so
+        that ^C or ^\ at the screens of a game that is over neither
+        ends it unscored nor asks to quit it.  Everything that ends a
+        game calls this before its first wait for the player.
 */
 
 void
@@ -94,6 +96,8 @@ end_on_term(void)
 
     done = TRUE;
     signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
+    signal(SIGINT, SIG_IGN);
+    signal(SIGQUIT, SIG_IGN);
     end_term(0);
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = end_term;   /* without SA_RESTART: reads end */
