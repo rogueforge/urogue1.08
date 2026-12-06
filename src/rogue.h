@@ -1532,6 +1532,8 @@ extern void death(int monst);
 extern void score(long amount, int lvl, int flags, int monst);
 extern void total_winner(void);
 extern char *killname(int monst, char *buf);
+extern void end_on_term(void);
+extern int term_seen;          /* SIGTERM came as the game ended */
 extern void showpack(char *howso);
 extern void byebye(void);
 extern int  save_resurrect(int bonus);

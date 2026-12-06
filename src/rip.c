@@ -50,6 +50,82 @@ static const char *rip[] =
 };
 
 /*
+    end_term()
+        A SIGTERM that comes while the game is ending ends what is left
+        of it, not the process: the player is no longer asked for
+        anything, and the score is written as if the player had gone on
+*/
+
+int term_seen = FALSE;
+
+static void
+end_term(int sig)
+{
+    static int null = -1;
+
+    if (sig == 0)               /* set up, ready for the signal */
+        null = open("/dev/null", O_RDONLY);
+    else
+    {
+        term_seen = TRUE;
+
+        if (null >= 0)
+            dup2(null, 0);      /* every read from now on ends */
+    }
+}
+
+/*
+    end_on_term()
+        From here on, let a SIGTERM end the game's waits instead of the
+        game, and ignore SIGHUP: a terminal that is gone ends them as
+        the end of the input does.  Everything that ends a game calls
+        this before its first wait for the player.
+*/
+
+void
+end_on_term(void)
+{
+    struct sigaction sa;
+    static int done = FALSE;
+
+    if (done)
+        return;
+
+    done = TRUE;
+    signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
+    end_term(0);
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = end_term;   /* without SA_RESTART: reads end */
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, NULL);
+}
+
+/*
+    end_msg()
+        Put up a message that says the game is over. A message already
+        on the top line waits at --More-- in rg_space(), which a
+        SIGTERM or a terminal that is gone ends, and not in readchar(),
+        where they would end the game unscored.
+*/
+
+static void
+end_msg(const char *s)
+{
+    end_on_term();
+
+    if (mpos)
+    {
+        wmove(cw, 0, mpos);
+        waddstr(cw, morestr);
+        wrefresh(cw);
+        rg_space();
+        mpos = 0;
+    }
+
+    msg("%s", s);
+}
+
+/*
     death()
         Do something really fun when he dies
 */
@@ -67,9 +143,9 @@ death(int monst)
         int die = TRUE;
 
         if (resurrect-- == 0)
-            msg("You've run out of lives.");
+            end_msg("You've run out of lives.");
         else if (!save_resurrect(ring_value(R_RESURRECT)))
-            msg("Your attempt to return from the grave fails.");
+            end_msg("Your attempt to return from the grave fails.");
         else
         {
             struct linked_list  *item;
@@ -148,6 +224,7 @@ death(int monst)
 
         if (die)
         {
+            end_on_term();
             wmove(cw, mpos, 0);
             waddstr(cw, morestr);
             touchwin(cw);
@@ -159,6 +236,7 @@ death(int monst)
     }
 
     signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
+    end_on_term();              /* the hero is not coming back */
 
     time(&date);
     lt = localtime(&date);
@@ -248,6 +326,7 @@ score(long amount, int lvl, int flags, int monst) /*ARGSUSED*/
     char    *packend;
 
     signal(SIGHUP, SIG_IGN);    /* the score is still to be kept */
+    end_on_term();
 
     if (!rg_result(amount, flags, monst))
         mvaddstr(LINES - 2, 0, "Sorry, no record of this game could be written.");
@@ -494,6 +573,7 @@ total_winner(void)
     char    c;
     struct linked_list  *bag = NULL;
 
+    end_on_term();
     clear();
     standout();
     addstr("                                                               \n");
